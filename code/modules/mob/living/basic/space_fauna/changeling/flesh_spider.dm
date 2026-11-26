@@ -16,7 +16,7 @@
 	response_help_simple = "pet"
 	response_disarm_continuous = "gently pushes aside"
 	response_disarm_simple = "gently push aside"
-	damage_coeff = list(BRUTE = 1, BURN = 1.25, TOX = 4, STAMINA = 1, OXY = 1)
+	physiology = list(BURN = 1.25, TOX = 4)
 	basic_mob_flags = FLAMMABLE_MOB
 	status_flags = NONE
 	speed = 0.2
@@ -44,6 +44,7 @@
 	stamina_crit_threshold = BASIC_MOB_NO_STAMCRIT
 	stamina_recovery = 5
 	max_stamina_slowdown = 12
+	faction = list(FACTION_BLOOD_SPIDER)
 
 /mob/living/basic/flesh_spider/Initialize(mapload)
 	. = ..()

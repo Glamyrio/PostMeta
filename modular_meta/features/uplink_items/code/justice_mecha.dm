@@ -3,7 +3,6 @@
 // R&D Designs
 /datum/design/justice_chassis
 	name = "Exosuit Chassis (\"Justice\")"
-	id = "justice_chassis"
 	build_type = MECHFAB
 	build_path = /obj/item/mecha_parts/chassis/justice
 	materials = list(/datum/material/iron = SHEET_MATERIAL_AMOUNT * 20)
@@ -14,7 +13,6 @@
 
 /datum/design/justice_torso
 	name = "Exosuit Torso (\"Justice\")"
-	id = "justice_torso"
 	build_type = MECHFAB
 	build_path = /obj/item/mecha_parts/part/justice_torso
 	materials = list(
@@ -28,7 +26,6 @@
 
 /datum/design/justice_left_arm
 	name = "Exosuit Left Arm (\"Justice\")"
-	id = "justice_left_arm"
 	build_type = MECHFAB
 	build_path = /obj/item/mecha_parts/part/justice_left_arm
 	materials = list(
@@ -42,7 +39,6 @@
 
 /datum/design/justice_right_arm
 	name = "Exosuit Right Arm (\"Justice\")"
-	id = "justice_right_arm"
 	build_type = MECHFAB
 	build_path = /obj/item/mecha_parts/part/justice_right_arm
 	materials = list(
@@ -56,7 +52,6 @@
 
 /datum/design/justice_left_leg
 	name = "Exosuit Left Leg (\"Justice\")"
-	id = "justice_left_leg"
 	build_type = MECHFAB
 	build_path = /obj/item/mecha_parts/part/justice_left_leg
 	materials = list(
@@ -70,7 +65,6 @@
 
 /datum/design/justice_right_leg
 	name = "Exosuit Right Leg (\"Justice\")"
-	id = "justice_right_leg"
 	build_type = MECHFAB
 	build_path = /obj/item/mecha_parts/part/justice_right_leg
 	materials = list(
@@ -84,7 +78,6 @@
 
 /datum/design/justice_armor
 	name = "Exosuit Armor (\"Justice\")"
-	id = "justice_armor"
 	build_type = MECHFAB
 	build_path = /obj/item/mecha_parts/part/justice_armor
 	materials = list(
@@ -101,24 +94,23 @@
 //Tech nodes
 
 /datum/techweb_node/justice
-	id = "mecha_justice"
 	display_name = "EXOSUIT: Justice"
 	description = "Justice exosuit designs"
-	design_ids = list(
-		"justice_armor",
-		"justice_chassis",
-		"justice_left_arm",
-		"justice_left_leg",
-		"justice_right_arm",
-		"justice_right_leg",
-		"justice_torso",
+	node_flags = parent_type::node_flags | TECHWEB_NODE_HIDDEN
+	unlocked_designs = list(
+		/datum/design/justice_chassis,
+		/datum/design/justice_torso,
+		/datum/design/justice_left_arm,
+		/datum/design/justice_right_arm,
+		/datum/design/justice_left_leg,
+		/datum/design/justice_right_leg,
+		/datum/design/justice_armor,
 	)
-	hidden = TRUE
-	illegal_mech_node = TRUE
+	var/illegal_mech_node = TRUE
 
 // Mecha itself
-#define DISMEMBER_CHANCE_HIGH 50
-#define DISMEMBER_CHANCE_LOW 25
+#define DISMEMBER_CHANCE_HIGH 35
+#define DISMEMBER_CHANCE_LOW 15
 
 #define MOVEDELAY_IDLE 3
 #define MOVEDELAY_INVISIBILITY 2
@@ -201,7 +193,7 @@
 	RegisterSignal(src, COMSIG_JUSTICE_INVISIBILITY_DEACTIVATE, PROC_REF(visibility_deactive))
 	transform = transform.Scale(1.04, 1.04)
 	for(var/i in 1 to 3)
-		addtimer(CALLBACK(src, PROC_REF(create_engine)), i * 1 SECONDS)
+		addtimer(CALLBACK(src, PROC_REF(create_engine)), i * 4 SECONDS)
 
 /obj/vehicle/sealed/mecha/justice/generate_actions()
 	. = ..()
@@ -403,7 +395,7 @@
 	if(!iscarbon(target))
 		return
 	var/mob/living/carbon/carbon_target = target
-	if(carbon_target.stat >= UNCONSCIOUS)
+	if(IS_UNCONSCIOUS(carbon_target))
 		return
 	var/obj/effect/justice_engine/cooldown_engine = get_engine_by_state(JUSTICE_ENGINE_ONCOOLDOWN)
 	if(isnull(cooldown_engine))
@@ -479,6 +471,12 @@
 /obj/vehicle/sealed/mecha/justice/proc/on_ranged_hit(obj/vehicle/sealed/mecha/source, obj/projectile/hitting_projectile)
 	SIGNAL_HANDLER
 
+	if(prob(40))
+		return NONE
+
+	if(istype(hitting_projectile, /obj/projectile/ion))
+		return NONE
+
 	var/obj/effect/justice_engine/active_engine = get_engine_by_state(JUSTICE_ENGINE_ACTIVE)
 	if(isnull(active_engine))
 		return NONE
@@ -499,7 +497,7 @@
 	deactivate_engines()
 	for(var/mob/mob_occupant as anything in occupants)
 		balloon_alert(mob_occupant, "shields disabled! recharge after 10 seconds!")
-	addtimer(CALLBACK(src, PROC_REF(reactivate_engines)), 10 SECONDS)
+	addtimer(CALLBACK(src, PROC_REF(reactivate_engines)), 30 SECONDS)
 	playsound(src, shields_disabled_sound , 75, FALSE)
 
 /obj/vehicle/sealed/mecha/justice/proc/reactivate_engines()
@@ -558,7 +556,7 @@
 	if(!ishuman(target))
 		return FALSE
 	var/mob/living/carbon/human/live_or_dead = target
-	if(live_or_dead.stat < UNCONSCIOUS && live_or_dead.get_stamina_loss() < 100)
+	if(!IS_UNCONSCIOUS_OR_CRIT(live_or_dead) && live_or_dead.get_stamina_loss() < 100)
 		return FALSE
 	var/obj/item/bodypart/check_head = live_or_dead.get_bodypart(BODY_ZONE_HEAD)
 	if(!check_head)
@@ -624,7 +622,7 @@
 /obj/vehicle/sealed/mecha/justice/proc/attack_in_aoe(mob/living/pilot)
 	new /obj/effect/temp_visual/mech_attack_aoe_attack(get_turf(src))
 	for(var/mob/living/something_living in range(1, get_turf(src)))
-		if(something_living.stat >= UNCONSCIOUS \
+		if(IS_UNCONSCIOUS(something_living) \
 		|| something_living.get_stamina_loss() >= 100 \
 		|| something_living == pilot)
 			continue
@@ -666,13 +664,13 @@
 		if(locate(/obj/structure/window) in line_turf)
 			break
 		for(var/mob/living/something_living in line_turf.contents)
-			if(something_living.stat >= UNCONSCIOUS \
+			if(IS_UNCONSCIOUS(something_living) \
 			|| something_living.get_stamina_loss() >= 100 \
 			|| is_driver(something_living) \
 			|| is_occupant(something_living))
 				continue
 			if(prob(DISMEMBER_CHANCE_LOW))
-				var/obj/item/bodypart/cut_bodypart = something_living.get_bodypart(pick(BODY_ZONE_R_ARM, BODY_ZONE_R_LEG, BODY_ZONE_L_ARM, BODY_ZONE_L_LEG, BODY_ZONE_HEAD))
+				var/obj/item/bodypart/cut_bodypart = something_living.get_bodypart(pick(BODY_ZONE_R_ARM, BODY_ZONE_R_LEG, BODY_ZONE_L_ARM, BODY_ZONE_L_LEG))
 				cut_bodypart?.dismember(BRUTE)
 			something_living.apply_damage(35, BRUTE)
 		here_we_go = line_turf
@@ -898,34 +896,17 @@
 		return FALSE
 	obj_flags |= EMAGGED
 	for(var/found_illegal_mech_nods in SSresearch.techweb_nodes)
-		var/datum/techweb_node/illegal_mech_node = SSresearch.techweb_nodes[found_illegal_mech_nods]
+		var/datum/techweb_node/justice/illegal_mech_node = SSresearch.techweb_nodes[found_illegal_mech_nods]
+
+		if(!istype(illegal_mech_node, /datum/techweb_node/justice/))
+			continue
+
 		if(!illegal_mech_node?.illegal_mech_node)
 			continue
-		for(var/id in illegal_mech_node.design_ids)
-			var/datum/design/illegal_mech_design = SSresearch.techweb_design_by_id(id)
-			illegal_local_designs |= illegal_mech_design
-			cached_designs |= illegal_mech_design
-	say("R$c!i&ed ERROR de#i$ns. C@n%ec$%ng to ~NULL~ se%ve$s.")
-	playsound(src, 'sound/machines/uplink/uplinkerror.ogg', 50, TRUE)
-	update_static_data_for_all_viewers()
-	return TRUE
-
-/obj/machinery/mecha_part_fabricator/emag_act(mob/user, obj/item/card/emag/emag_card)
-	if(obj_flags & EMAGGED)
-		return FALSE
-	if(!HAS_TRAIT(user, TRAIT_KNOW_ROBO_WIRES))
-		to_chat(user, span_warning("You're unsure about [emag_card ? "where to swipe [emag_card] over" : "how to override"] [src] for any effect. Maybe if you had more knowledge of robotics..."))
-
-		return FALSE
-	obj_flags |= EMAGGED
-	for(var/found_illegal_mech_nods in SSresearch.techweb_nodes)
-		var/datum/techweb_node/illegal_mech_node = SSresearch.techweb_nodes[found_illegal_mech_nods]
-		if(!illegal_mech_node?.illegal_mech_node)
-			continue
-		for(var/id in illegal_mech_node.design_ids)
-			var/datum/design/illegal_mech_design = SSresearch.techweb_design_by_id(id)
-			illegal_local_designs |= illegal_mech_design
-			cached_designs |= illegal_mech_design
+		for(var/design_path in illegal_mech_node.unlocked_designs)
+			var/datum/design/illegal_mech_design = SSresearch.techweb_designs[design_path]
+			illegal_local_designs |= illegal_mech_design.type
+			cached_designs |= illegal_mech_design.type
 	say("R$c!i&ed ERROR de#i$ns. C@n%ec$%ng to ~NULL~ se%ve$s.")
 	playsound(src, 'sound/machines/uplink/uplinkerror.ogg', 50, TRUE)
 	update_static_data_for_all_viewers()

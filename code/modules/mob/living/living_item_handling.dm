@@ -1,6 +1,6 @@
 // Throwing stuff
 /mob/living/proc/toggle_throw_mode()
-	if(stat)
+	if(IS_UNCONSCIOUS_OR_CRIT(src))
 		return
 	if(!HAS_TRAIT(src, TRAIT_CAN_THROW_ITEMS))
 		return
@@ -132,7 +132,7 @@
 		to_chat(src, span_warning("You're already offering something!"))
 		return
 
-	if(IS_DEAD_OR_INCAP(src))
+	if(src.incapacitated)
 		to_chat(src, span_warning("You're unable to offer anything in your current state!"))
 		return
 
@@ -154,7 +154,7 @@
 				to_chat(src, span_notice("You take [offered_item] from yourself."))
 				return
 
-		if(IS_DEAD_OR_INCAP(offered))
+		if(offered.incapacitated)
 			to_chat(src, span_warning("[offered.p_Theyre()] unable to take anything in [offered.p_their()] current state!"))
 			return
 
@@ -162,7 +162,7 @@
 			to_chat(src, span_warning("You have to be beside [offered.p_them()]!"))
 			return
 
-		if(!HAS_TRAIT(offered, TRAIT_CAN_HOLD_ITEMS))
+		if(!offered.can_hold_items(offered_item))
 			to_chat(src, span_warning("[offered.p_They()] can't hold anything you offer!"))
 			return
 	else if(!(locate(/mob/living) in orange(1, src)))
@@ -189,7 +189,7 @@
  */
 /mob/living/proc/take(mob/living/offerer, obj/item/offered_item, bypass)
 	clear_alert("[offerer]")
-	if(IS_DEAD_OR_INCAP(src))
+	if(src.incapacitated)
 		to_chat(src, span_warning("You're unable to take anything in your current state!"))
 		return
 	if(get_dist(src, offerer) > 1)
@@ -198,7 +198,7 @@
 	if(!offered_item || offerer.get_active_held_item() != offered_item && !bypass)
 		to_chat(src, span_warning("[offerer] is no longer holding the item they were offering!"))
 		return
-	if(!get_empty_held_indexes())
+	if(!length(get_empty_held_indexes()))
 		to_chat(src, span_warning("You have no empty hands!"))
 		return
 
@@ -215,6 +215,6 @@
 	put_in_hands(offered_item)
 
 /mob/living/click_ctrl_shift(mob/user)
-	if(HAS_TRAIT(src, TRAIT_CAN_HOLD_ITEMS))
+	if(can_hold_items())
 		var/mob/living/living_user = user
 		living_user.give(src)

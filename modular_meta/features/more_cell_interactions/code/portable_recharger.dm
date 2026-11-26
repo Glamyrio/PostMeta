@@ -143,7 +143,7 @@
 	//lefthand_file = 'lambda/ss7v/icons/obj/lefthand.dmi'
 	//righthand_file = 'lambda/ss7v/icons/obj/righthand.dmi'
 	force = 8
-	hitsound = "swing_hit"
+	hitsound = /datum/sound_effect/swing_hit
 	throw_speed = 2
 	throw_range = 4
 	w_class = WEIGHT_CLASS_BULKY
@@ -206,7 +206,6 @@
 /datum/design/case_portable_recharger
 	name = "Portable Recharger Case"
 	desc = "A metal suitcase that has a special port for charging energy weapons. Due to its compact design, it does not have access to internal components."
-	id = "case_portable_recharger"
 	build_type = PROTOLATHE | AWAY_LATHE
 	materials = list(/datum/material/iron = HALF_SHEET_MATERIAL_AMOUNT * 10, /datum/material/glass = SHEET_MATERIAL_AMOUNT * 2, /datum/material/gold = HALF_SHEET_MATERIAL_AMOUNT * 5)
 	build_path = /obj/item/case_portable_recharger

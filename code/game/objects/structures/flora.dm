@@ -122,13 +122,13 @@
 /obj/structure/flora/play_attack_sound(damage_amount, damage_type = BRUTE, damage_flag = 0)
 	var/use_default_sound = TRUE //Because I don't wanna do unnecessary bitflag checks in a single if statement, while also allowing for multiple sounds to be played
 	if(flora_flags & FLORA_HERBAL)
-		playsound(src, SFX_CRUNCHY_BUSH_WHACK, 50, vary = FALSE)
+		playsound(src, /datum/sound_effect/crunchy_bush_whack, 50, vary = FALSE)
 		use_default_sound = FALSE
 	if(flora_flags & FLORA_WOODEN)
-		playsound(src, SFX_TREE_CHOP, 50, vary = FALSE)
+		playsound(src, /datum/sound_effect/tree_chop, 50, vary = FALSE)
 		use_default_sound = FALSE
 	if(flora_flags & FLORA_STONE)
-		playsound(src, SFX_ROCK_TAP, 50, vary = FALSE)
+		playsound(src, /datum/sound_effect/rock_tap, 50, vary = FALSE)
 		use_default_sound = FALSE
 	if(use_default_sound)
 		return ..()
@@ -290,6 +290,9 @@
  *********/
 //Can *you* speak their language?
 
+/// The amount of extra range (in tiles) given to trees upon falling.
+#define TREE_FALL_EXTRARANGE 5
+
 /obj/structure/flora/tree
 	name = "tree"
 	desc = "A large tree."
@@ -324,13 +327,15 @@
 /obj/structure/flora/tree/harvest(mob/living/user, product_amount_multiplier)
 	. = ..()
 	var/turf/my_turf = get_turf(src)
-	playsound(my_turf, 'sound/effects/meteorimpact.ogg', 100 , FALSE, FALSE)
+	if(has_gravity(my_turf)) // If a tree falls in the forest, it makes a sound unless it doesn't have gravity.
+		playsound(my_turf, 'sound/effects/meteorimpact.ogg', 100 , FALSE, extrarange = TREE_FALL_EXTRARANGE)
 	var/obj/structure/flora/tree/stump/new_stump = new(my_turf)
 	new_stump.name = "[name] stump"
 
 /obj/structure/flora/tree/uproot(mob/living/user)
 	..()
-	playsound(get_turf(src), 'sound/effects/meteorimpact.ogg', 100 , FALSE, FALSE)
+	if(has_gravity(get_turf(src)))
+		playsound(get_turf(src), 'sound/effects/meteorimpact.ogg', 100 , FALSE, extrarange = TREE_FALL_EXTRARANGE)
 
 /obj/structure/flora/tree/stump
 	name = "stump"
@@ -543,6 +548,8 @@
 	. = ..()
 	icon_state = "palm[rand(1,2)]"
 	update_appearance()
+
+#undef TREE_FALL_EXTRARANGE
 
 /*********
  * Grass *

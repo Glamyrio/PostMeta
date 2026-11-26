@@ -2,7 +2,7 @@
 
 /mob/living/carbon/get_eye_protection()
 	. = ..()
-	if(is_blind() && !is_blind_from(list(UNCONSCIOUS_TRAIT, HYPNOCHAIR_TRAIT)))
+	if(is_blind() && !is_blind_from(list(TRAIT_STATUS_EFFECT(/datum/status_effect/knocked_out::id), HYPNOCHAIR_TRAIT)))
 		return INFINITY //For all my homies that can not see in the world
 	var/obj/item/organ/eyes/eyes = get_organ_slot(ORGAN_SLOT_EYES)
 	if(!eyes)
@@ -28,6 +28,29 @@
 	var/obj/item/organ/eyes/eyes = get_organ_by_type(/obj/item/organ/eyes)
 	if(eyes && eyes.pepperspray_protect)
 		return eyes
+
+/mob/living/carbon/is_eyes_visible(max_tint, max_flash_protection, requires_eyes = FALSE, covered_check_flags = NONE)
+	if(obscured_slots & HIDEEYES)
+		return FALSE
+
+	if(requires_eyes && !get_organ_slot(ORGAN_SLOT_EYES))
+		return FALSE
+
+	if(!isnull(max_tint) || !isnull(max_flash_protection))
+		var/tint = 0
+		var/flash_protect = 0
+		for(var/obj/item/clothing/clothing in get_equipped_items())
+			tint += clothing.tint
+			flash_protect += clothing.flash_protect
+		if(!isnull(max_tint) && tint >= max_tint)
+			return FALSE
+		if(!isnull(max_tint) && flash_protect >= max_flash_protection)
+			return FALSE
+
+	if(covered_check_flags && is_eyes_covered(covered_check_flags))
+		return FALSE
+
+	return TRUE
 
 /mob/living/carbon/is_ears_covered()
 	for(var/obj/item/worn_thing as anything in get_equipped_items(INCLUDE_ABSTRACT))
@@ -84,19 +107,13 @@
 	var/extra_wound_details = ""
 
 	if(weapon.damtype == BRUTE && hit_bodypart.can_dismember())
+		var/has_exterior = (hit_bodypart.bio_status & ANATOMY_EXTERIOR)
+		var/has_interior = (hit_bodypart.bio_status & ANATOMY_INTERIOR)
 
-		var/mangled_state = hit_bodypart.get_mangled_state()
+		var/exterior_ready_to_dismember = (!has_exterior || (hit_bodypart.mangled_state & BODYPART_MANGLED_EXTERIOR))
+		var/interior_ready_to_dismember = (!has_interior || (hit_bodypart.mangled_state & BODYPART_MANGLED_INTERIOR))
 
-		var/bio_status = hit_bodypart.get_bio_state_status()
-
-		var/has_exterior = ((bio_status & ANATOMY_EXTERIOR))
-		var/has_interior = ((bio_status & ANATOMY_INTERIOR))
-
-		var/exterior_ready_to_dismember = (!has_exterior || ((mangled_state & BODYPART_MANGLED_EXTERIOR)))
-		var/interior_ready_to_dismember = (!has_interior || ((mangled_state & BODYPART_MANGLED_INTERIOR)))
-
-		var/dismemberable = ((hit_bodypart.dismemberable_by_wound()) || hit_bodypart.dismemberable_by_total_damage())
-		if (dismemberable)
+		if ((exterior_ready_to_dismember && interior_ready_to_dismember) || hit_bodypart.dismemberable_by_total_damage())
 			extra_wound_details = ", threatening to sever it entirely"
 		else if((has_interior && (has_exterior && exterior_ready_to_dismember) && weapon.get_sharpness()))
 			var/bone_text = hit_bodypart.get_internal_description()
@@ -415,7 +432,7 @@
 
 /// Check ourselves to see if we've got any shrapnel, return true if we do. This is a much simpler version of what humans do, we only indicate we're checking ourselves if there's actually shrapnel
 /mob/living/carbon/proc/check_self_for_injuries()
-	if(stat >= UNCONSCIOUS)
+	if(IS_UNCONSCIOUS(src))
 		return
 
 	var/embeds = FALSE
@@ -504,11 +521,20 @@
 * Check to see if we should be passed out from oxyloss
 */
 /mob/living/carbon/proc/check_passout()
+	SIGNAL_HANDLER
+	if(HAS_TRAIT(src, TRAIT_NO_OXYLOSS_PASSOUT))
+		REMOVE_TRAIT(src, TRAIT_KNOCKEDOUT, OXYLOSS_TRAIT)
+		return
+
 	var/mob_oxyloss = get_oxy_loss()
-	if(mob_oxyloss >= OXYLOSS_PASSOUT_THRESHOLD && !HAS_TRAIT(src, TRAIT_NO_OXYLOSS_PASSOUT))
-		if(!HAS_TRAIT_FROM(src, TRAIT_KNOCKEDOUT, OXYLOSS_TRAIT))
-			ADD_TRAIT(src, TRAIT_KNOCKEDOUT, OXYLOSS_TRAIT)
-	else if(mob_oxyloss < OXYLOSS_PASSOUT_THRESHOLD)
+	if(mob_oxyloss >= OXYLOSS_PASSOUT_THRESHOLD)
+		//MASSMETA EDIT ADDITION BEGIN (force_say)
+		var/mob/living/carbon/human/passing_out_human = src
+		if(istype(passing_out_human))
+			passing_out_human.force_say(FORCE_SAY_BLACKOUT, immediate = TRUE)
+		//MASSMETA EDIT ADDITION END
+		ADD_TRAIT(src, TRAIT_KNOCKEDOUT, OXYLOSS_TRAIT)
+	else
 		REMOVE_TRAIT(src, TRAIT_KNOCKEDOUT, OXYLOSS_TRAIT)
 
 /mob/living/carbon/get_organic_health()

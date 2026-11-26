@@ -28,6 +28,11 @@
 	if(async_flags)
 		return async_flags
 
+	// Someone may have picked it up while we walked over, don't yank it out of their inventory.
+	var/obj/item/target = controller.blackboard[target_key]
+	if(QDELETED(target) || !isturf(target.loc))
+		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
+
 	return start_async()
 
 /datum/bt_node/ai_behavior/monkey_equip/ground/perform_async(datum/ai_controller/controller)
@@ -63,17 +68,14 @@
 
 	var/success = FALSE
 
-	if(do_after(living_pawn, MONKEY_ITEM_SNATCH_DELAY, victim) && target && victim.IsReachableBy(living_pawn))
-		for(var/obj/item/I in victim.held_items)
-			if(I == target)
-				victim.visible_message(span_danger("[living_pawn] snatches [target] from [victim]."), span_userdanger("[living_pawn] snatched [target]!"))
-				if(victim.temporarilyRemoveItemFromInventory(target))
-					if(!QDELETED(target) && !equip_item(controller))
-						target.forceMove(living_pawn.drop_location())
-						success = TRUE
-						break
-				else
-					victim.visible_message(span_danger("[living_pawn] tried to snatch [target] from [victim], but failed!"), span_userdanger("[living_pawn] tried to grab [target]!"))
+	if(do_after(living_pawn, MONKEY_ITEM_SNATCH_DELAY, victim) && !QDELETED(target) && victim.IsReachableBy(living_pawn) && victim.is_holding(target))
+		if(!victim.temporarilyRemoveItemFromInventory(target))
+			victim.visible_message(span_danger("[living_pawn] tried to snatch [target] from [victim], but failed!"), span_userdanger("[living_pawn] tried to grab your [target.name]!"))
+		else
+			victim.visible_message(span_danger("[living_pawn] snatches [target] from [victim]."), span_userdanger("[living_pawn] snatched [target]!"))
+			success = TRUE
+			if(!equip_item(controller))
+				target.forceMove(living_pawn.drop_location())
 
 	finish_action(controller, success)
 
@@ -107,7 +109,7 @@
 			return FALSE
 		return TRUE
 
-	if(living_pawn.get_empty_held_indexes()) // any free hand
+	if(length(living_pawn.get_empty_held_indexes())) // any free hand
 		living_pawn.put_in_hands(target)
 		return TRUE
 
@@ -121,7 +123,7 @@
 	for(var/obj/item/ground_item in oview(range, pawn))
 		candidates += ground_item
 	for(var/mob/living/carbon/human/nearby_human in oview(range, pawn))
-		candidates += nearby_human.held_items
+		candidates += nearby_human.get_held_items()
 	return candidates
 
 /// Weapon upgrade candidate: not two-handed, not blacklisted, and hits harder than our bite.
@@ -143,14 +145,14 @@
 
 /datum/bt_node/ai_behavior/acquire_target/update_interaction_target/monkey_find_weapon/can_search(datum/ai_controller/controller)
 	var/mob/living/living_pawn = controller.pawn
-	if(!(locate(/obj/item) in living_pawn.held_items))
+	if(!living_pawn.is_holding_items())
 		controller.set_blackboard_key(BB_MONKEY_BEST_FORCE_FOUND, 0)
-	if(controller.blackboard[BB_MONKEY_GUN_NEURONS_ACTIVATED] && (locate(/obj/item/gun) in living_pawn.held_items))
+	if(controller.blackboard[BB_MONKEY_GUN_NEURONS_ACTIVATED] && living_pawn.is_holding_item_of_type(/obj/item/gun))
 		return FALSE // already have a gun
 	return ..()
 
 /// Prefers any gun once gun neurons are activated, else the strongest candidate that beats our current best held item.
-/datum/bt_node/ai_behavior/acquire_target/update_interaction_target/monkey_find_weapon/pick_final_target(datum/ai_controller/controller, list/filtered_targets)
+/datum/bt_node/ai_behavior/acquire_target/update_interaction_target/monkey_find_weapon/pick_final_target(datum/ai_controller/controller, list/filtered_targets, datum/target_priority_strategy/priority_strategy, atom/current_target)
 	var/mob/living/living_pawn = controller.pawn
 
 	if(controller.blackboard[BB_MONKEY_GUN_NEURONS_ACTIVATED])
@@ -159,7 +161,7 @@
 				return candidate
 
 	var/top_force = 0
-	for(var/obj/item/held in living_pawn.held_items)
+	for(var/obj/item/held as anything in living_pawn.get_held_items())
 		if(HAS_TRAIT(held, TRAIT_NEEDS_TWO_HANDS) || controller.blackboard[BB_MONKEY_BLACKLISTITEMS][held])
 			continue
 		top_force = max(top_force, held.force)
@@ -198,7 +200,7 @@
 				continue
 			if(possible_enemy.has_faction(list(FACTION_MONKEY, FACTION_JUNGLE)) && !controller.blackboard[BB_MONKEY_TARGET_MONKEYS])
 				continue
-			if(IS_DEAD_OR_INCAP(possible_enemy)) // Dont bother, theyre fucked.
+			if(possible_enemy.incapacitated) // Dont bother, theyre fucked.
 				continue
 		valids[possible_enemy] = CEILING(100 / (get_dist(living_pawn, possible_enemy) || 1), 1)
 
@@ -219,7 +221,6 @@
 /// Attacks the target mob; SUCCEEDED when target is gone, FAILED when target goes down (Which lets us flush the fucker instead)
 /datum/bt_node/ai_behavior/monkey_attack_mob
 	var/target_key
-	time_between_perform = CLICK_CD_MELEE
 	/// seconds_per_tick from the perform() that kicked off the current async attack.
 	VAR_PRIVATE/attack_seconds_per_tick = 0
 	/// Weapon snapshot from the perform() that kicked off the current async attack.
@@ -238,7 +239,7 @@
 		return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED
 
 	var/obj/item/holding_weapon
-	for(var/obj/item/potential_weapon in target.held_items)
+	for(var/obj/item/potential_weapon as anything in target.get_held_items())
 		if(!(potential_weapon.item_flags & ABSTRACT))
 			holding_weapon = potential_weapon
 			break
@@ -257,10 +258,18 @@
 	var/succeeded = FALSE
 	if(attack_results && !controller.blackboard[BB_MONKEY_AGGRESSIVE])
 		succeeded = TRUE
+		var/hatred_value = controller.blackboard[BB_MONKEY_ENEMIES][target]
+		// A forced target may not have a grudge yet; give it one that can be satisfied.
+		if(isnull(hatred_value))
+			hatred_value = 1
+			controller.set_blackboard_key_assoc(BB_MONKEY_ENEMIES, target, hatred_value)
 		if(prob(MONKEY_HATRED_REDUCTION_PROB))
-			var/hatred_value = controller.blackboard[BB_MONKEY_ENEMIES][target] - 1
+			hatred_value--
 			if(hatred_value <= 0)
 				controller.remove_thing_from_blackboard_key(BB_MONKEY_ENEMIES, target)
+				// The combat tree loops until its target is cleared, even after a successful attack.
+				if(controller.blackboard[target_key] == target)
+					controller.clear_blackboard_key(target_key)
 			else
 				controller.set_blackboard_key_assoc(BB_MONKEY_ENEMIES, target, hatred_value)
 	finish_async(succeeded ? AI_BEHAVIOR_SUCCEEDED : AI_BEHAVIOR_FAILED)
@@ -279,7 +288,7 @@
 
 	living_pawn.face_atom(target)
 
-	var/obj/item/potential_weapon = locate(/obj/item) in living_pawn.held_items
+	var/obj/item/potential_weapon = living_pawn.is_holding_item_of_type(/obj/item)
 
 	if(target.IsReachableBy(living_pawn, potential_weapon?.reach))
 		if(isnull(potential_weapon))
@@ -301,7 +310,7 @@
 	if(prob(10)) // artificial miss
 		real_target = pick(oview(2, target))
 
-	var/obj/item/gun/gun = locate(/obj/item/gun) in living_pawn.held_items
+	var/obj/item/gun/gun = living_pawn.is_holding_item_of_type(/obj/item/gun)
 	var/can_shoot = gun?.can_shoot() || FALSE
 	if(gun && controller.blackboard[BB_MONKEY_GUN_WORKED] && prob(95))
 		if(gun != living_pawn.get_active_held_item())
@@ -311,7 +320,13 @@
 		if(can_shoot)
 			controller.override_blackboard_key(BB_MONKEY_GUN_NEURONS_ACTIVATED, TRUE)
 	else
-		living_pawn.throw_item(real_target)
+		if(controller.blackboard[BB_MONKEY_THROW_COOLDOWN] > world.time)
+			return FALSE
+		if(!real_target || !los_check(living_pawn, real_target, pass_args = PASSTABLE | PASSMOB))
+			return FALSE
+		if(!living_pawn.throw_item(real_target))
+			return FALSE
+		controller.set_blackboard_key(BB_MONKEY_THROW_COOLDOWN, world.time + rand(3 SECONDS, 5 SECONDS))
 		controller.override_blackboard_key(BB_MONKEY_GUN_WORKED, TRUE)
 	return TRUE
 
@@ -345,9 +360,9 @@
 	for(var/mob/living/carbon/human/human_mob in oview(5, living_pawn))
 		if(istype(human_mob.mind?.assigned_role, /datum/job/bartender))
 			return AI_BEHAVIOR_DELAY | AI_BEHAVIOR_FAILED // my boss is on duty!
-		if(human_mob.stat != CONSCIOUS || ismonkey(human_mob))
+		if(IS_UNCONSCIOUS_OR_CRIT(human_mob) || HAS_TRAIT(human_mob, TRAIT_LESSER_HUMANOID))
 			continue
-		if(!human_mob.get_empty_held_indexes())
+		if(!length(human_mob.get_empty_held_indexes()))
 			continue
 		nearby_patrons += human_mob
 

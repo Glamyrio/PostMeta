@@ -212,8 +212,8 @@ SUBSYSTEM_DEF(tts)
 	if(response_pitch.errored || response_pitch.status_code != 200)
 
 		if(response_pitch.errored)
-		// MASSMETA EDIT START (ntts && /tg/tts) \
-		ORIGINAL: stack_trace(response.error)
+		// MASSMETA EDIT START (ntts && /tg/tts)
+		// ORIGINAL: stack_trace(response.error)
 			stack_trace(response_pitch.error)
 		// MASSMETA EDIT END (ntts && /tg/tts)
 		pitch_enabled = FALSE
@@ -255,7 +255,6 @@ SUBSYSTEM_DEF(tts)
 		else
 			hearer_atom = hearer
 		if(!hearer_atom || QDELING(hearer_atom))
-			stack_trace("TTS tried to play a sound to a deleted mob.")
 			continue
 		if(!ismob(hearer_atom))
 			continue
@@ -850,7 +849,7 @@ SUBSYSTEM_DEF(tts)
 	if(!SStts.tts_enabled)
 		return FALSE
 
-	if(HAS_TRAIT(hearer, TRAIT_DEAF))
+	if(HAS_TRAIT(hearer, TRAIT_DEAF) || IS_UNCONSCIOUS(hearer))
 		return FALSE
 
 	var/tts_pref = hearer.client?.prefs.read_preference(/datum/preference/choiced/sound_tts) || TTS_SOUND_OFF
@@ -878,6 +877,7 @@ SUBSYSTEM_DEF(tts)
 	for (var/voice in available_speakers)
 		if (findtext(voice, "Glados")) // remind me to make it configurable via config, hardcode is bad.
 			return voice
-	CRASH("Cant find voice for vendor! At least one voice must me for vendors")
-	return pick(available_speakers)
+		if (length(available_speakers))
+			return pick(available_speakers)
+		CRASH("Cant find voice for vendor! At least one voice must me for vendors")
 // MASSMETA ADD END

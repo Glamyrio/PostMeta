@@ -182,7 +182,7 @@
 		add_antag_datum(/datum/antagonist/cult)
 
 	else if(IS_REVOLUTIONARY(creator))
-		var/datum/antagonist/rev/converter = creator.mind.has_antag_datum(/datum/antagonist/rev,TRUE)
+		var/datum/antagonist/rev/converter = creator.mind.has_antag_datum(/datum/antagonist/rev, TRUE)
 		converter.add_revolutionary(src, stun = FALSE, mute = FALSE)
 
 	else if(IS_NUKE_OP(creator))
@@ -198,7 +198,7 @@
 	SEND_SIGNAL(current, COMSIG_MOB_ENSLAVED_TO, creator)
 
 	current.add_faction(creator.get_faction())
-	current.add_ally(current)
+	current.add_ally(creator)
 
 	current.log_message("has been enslaved to [key_name(creator)].", LOG_GAME)
 	log_admin("[key_name(current)] has been enslaved to [key_name(creator)].")

@@ -141,7 +141,7 @@
 	for(var/obj/item/I in get_turf(thing))
 		if(!istype(I, thing.type))
 			continue
-		if(!do_after(user, 0.1 SECONDS, user, progress = FALSE))
+		if(!do_after(user, 0.1 SECONDS, user, show_progress = FALSE))
 			break
 		if(bag.atom_storage.attempt_insert(I, user, FALSE))
 			continue
@@ -203,7 +203,7 @@
 	SIGNAL_HANDLER
 	var/mob/living/mob = borg_hose.origin
 	if(istype(mob))
-		var/index = mob.is_holding(src)
+		var/index = mob.get_held_index_of_item(src)
 		borg_hose.lefthand = IS_LEFT_INDEX(index)
 	if(prob(10))
 		playsound(src, 'sound/items/vacuum/vacuum_hose.ogg', 50, TRUE)

@@ -2,36 +2,52 @@
 #define CHARACTER_TYPE_SELF "My Character"
 #define CHARACTER_TYPE_CREWMEMBER "Station Member"
 
-/mob/living/silicon/ai/Initialize(mapload, datum/ai_laws/L, mob/target_ai, latejoining = FALSE)
+/**
+ * Init args
+ * * target_ai - The mob taking control of the AI
+ * * base_laws - An instance or typepath of a law datum, if provided the AI will use that lawset instead of making its own
+ * * default_link - An ai_law_rack object to link to on spawn, if possible. Base laws is preferred over this.
+ * * force_mind_move - If TRUE, forces the mind to move even if it is inactive.
+ */
+/mob/living/silicon/ai/Initialize(mapload, mob/target_ai, datum/ai_laws/base_laws, obj/machinery/ai_law_rack/base/default_link, force_mind_move = FALSE)
 	. = ..()
-	if(!target_ai) //If there is no player/brain inside.
+	if(isnull(target_ai)) //If there is no player/brain inside.
 		new/obj/structure/ai_core(loc, CORE_STATE_FINISHED) //New empty terminal.
 		return INITIALIZE_HINT_QDEL //Delete AI.
+
+	if(target_ai.client)
+		set_gender(target_ai.client)
 
 	ADD_TRAIT(src, TRAIT_NO_TELEPORT, AI_ANCHOR_TRAIT)
 	status_flags &= ~CANPUSH //AI starts anchored, so dont push it
 
-	if(L && istype(L, /datum/ai_laws))
-		laws = L
-		laws.associate(src)
-		for (var/law in laws.inherent)
-			lawcheck += law
+	if(istype(base_laws, /datum/ai_laws))
+		laws = base_laws.copy_lawset()
+	else if(ispath(base_laws, /datum/ai_laws))
+		laws = new base_laws()
 	else
 		make_laws()
-		for (var/law in laws.inherent)
-			lawcheck += law
+		if(default_link?.can_link_to(src))
+			default_link.link_silicon(src, announce = FALSE)
+		else
+			link_to_first_rack()
+
+	var/datum/antagonist/malf_ai/malf_datum = IS_MALF_AI(target_ai)
+	malf_datum?.add_law_zero()
+
+	law_ui.update_inherent_stated_laws(laws)
 
 	create_eye()
 
-	if((target_ai.mind && target_ai.mind.active) || SSticker.current_state == GAME_STATE_SETTING_UP || latejoining)
+	if(target_ai.mind && (target_ai.mind.active || force_mind_move))
 		target_ai.mind.transfer_to(src)
 		if(is_antag())
 			to_chat(src, span_userdanger("You have been installed as an AI! "))
 			to_chat(src, span_danger("You must obey your silicon laws above all else. Your objectives will consider you to be dead."))
-		if(!mind.has_ever_been_ai)
-			mind.has_ever_been_ai = TRUE
-	else if(target_ai.key)
-		key = target_ai.key
+		mind.has_ever_been_ai = TRUE
+
+	else if(target_ai.ckey)
+		PossessByPlayer(target_ai.ckey)
 
 	to_chat(src, span_bold("You are playing the station's AI. The AI cannot move, but can interact with many objects while viewing them (through cameras)."))
 	to_chat(src, span_bold("To look at other parts of the station, click on yourself to get a camera menu."))
@@ -107,6 +123,12 @@
 				continue
 			to_chat(McMobby,span_binarysay("<span class=[SPAN_COMMAND]>\[ SYSTEM \] NEW REMOTE HOST HAS CONNECTED TO THIS CHANNEL -- ID: [src]</span>"), type = MESSAGE_TYPE_RADIO)
 
+	RegisterSignal(src, COMSIG_SILICON_MODULE_RACK_LAWSET_UPDATE, PROC_REF(lawset_updated_sync_borgs))
+
+/mob/living/silicon/ai/mind_initialize()
+	. = ..()
+	mind.has_ever_been_ai = TRUE
+
 /mob/living/silicon/ai/weak_syndie
 	radio = /obj/item/radio/headset/silicon/ai/evil
 	radio_enabled = TRUE
@@ -136,9 +158,14 @@
 				return
 	return ..()
 
-/mob/living/silicon/ai/Destroy()
+/mob/living/silicon/ai/Destroy(force)
 	GLOB.ai_list -= src
 	GLOB.shuttle_caller_list -= src
+	// Release linked cyborgs before deleting the resources they access through us.
+	for(var/mob/living/silicon/robot/cyborg in connected_robots)
+		if(cyborg.connected_ai == src)
+			cyborg.set_connected_ai(null)
+	connected_robots.Cut()
 	SSshuttle.autoEvac()
 	QDEL_NULL(eyeobj) // No AI, no Eye
 	QDEL_NULL(spark_system)
@@ -249,7 +276,7 @@ GAME_VERB_DESC(/mob/living/silicon/ai, pick_status_display, "Set AI Status Displ
 
 /mob/living/silicon/ai/get_status_tab_items()
 	. = ..()
-	if(stat != CONSCIOUS)
+	if(IS_UNCONSCIOUS_OR_CRIT(src))
 		. += "Systems nonfunctional"
 		return
 	. += "System integrity: [(health + 100) * 0.5]%"
@@ -261,7 +288,7 @@ GAME_VERB_DESC(/mob/living/silicon/ai, pick_status_display, "Set AI Status Displ
 		var/robot_status = "Nominal"
 		if(connected_robot.shell)
 			robot_status = "AI SHELL"
-		else if(connected_robot.stat != CONSCIOUS || !connected_robot.client)
+		else if(IS_UNCONSCIOUS_OR_CRIT(connected_robot) || !connected_robot.client)
 			robot_status = "OFFLINE"
 		else if(!connected_robot.cell || connected_robot.cell.charge <= 0)
 			robot_status = "DEPOWERED"
@@ -379,32 +406,18 @@ GAME_VERB(/mob/living/silicon/ai, toggle_anchor, "Toggle Floor Bolts", "AI Comma
 		ADD_TRAIT(src, TRAIT_NO_TELEPORT, AI_ANCHOR_TRAIT)
 
 /// Creates an MMI of the AI based on its configuration.
-/mob/living/silicon/ai/proc/make_mmi(atom/destination) as /obj/item/mmi
-	RETURN_TYPE(/obj/item/mmi)
-	//FIXME: this code is really bad, we shouldn't be doing most of this ourselves. MMI code needs a good refactoring....
-	var/obj/item/mmi/copied_mmi
+/mob/living/silicon/ai/proc/make_mmi(atom/destination) as /obj/item/brain_processor
+	RETURN_TYPE(/obj/item/brain_processor)
+	var/obj/item/brain_processor/copied_mmi
 	if(posibrain_inside)
-		copied_mmi = new /obj/item/mmi/posibrain(destination, FALSE)
-		copied_mmi.name = "[initial(copied_mmi.name)] ([real_name])"
+		copied_mmi = new /obj/item/brain_processor/positronic(destination, FALSE)
+		copied_mmi.brainmob.set_stat(STABLE) // posis are dead by default
 	else
-		copied_mmi = new /obj/item/mmi(destination)
-		copied_mmi.name = "[initial(copied_mmi.name)]: [real_name]"
-		copied_mmi.brain = new /obj/item/organ/brain(copied_mmi)
-		copied_mmi.brain.organ_flags |= ORGAN_FROZEN
-		copied_mmi.brain.name = "[real_name]'s brain"
-		copied_mmi.set_brainmob(new /mob/living/brain(copied_mmi))
-		copied_mmi.brainmob.container = copied_mmi
+		copied_mmi = new /obj/item/brain_processor/organic(destination, new /obj/item/organ/brain())
 
-	copied_mmi.brainmob.name = real_name
-	copied_mmi.brainmob.real_name = real_name
 	copied_mmi.brainmob.gender = gender
-
-	var/suicided = HAS_TRAIT(src, TRAIT_SUICIDED)
-	copied_mmi.brainmob.set_suicide(suicided)
-	copied_mmi.brain?.suicided = suicided // we can't guarantee that the MMI has a brain... sigh
-
-	if(copied_mmi.brainmob.stat == DEAD && !suicided)
-		copied_mmi.brainmob.set_stat(CONSCIOUS)
+	copied_mmi.set_name(real_name)
+	copied_mmi.set_suicide(HAS_TRAIT(src, TRAIT_SUICIDED))
 
 	copied_mmi.update_appearance()
 	return copied_mmi
@@ -426,7 +439,7 @@ GAME_VERB(/mob/living/silicon/ai, toggle_anchor, "Toggle Floor Bolts", "AI Comma
 		var/mob/living/silicon/robot/cyborg = locate(href_list["track_cyborg"]) in connected_robots
 		if(!cyborg)
 			return
-		ai_tracking_tool.set_tracked_mob(cyborg)
+		ai_tracking_tool.set_tracked_mob(cyborg, src)
 
 	if(href_list["emergencyAPC"]) //This check comes before incapacitated because the only time it would be useful is when we have no power.
 		if(!apc_override)
@@ -563,54 +576,55 @@ GAME_VERB_PROC_DESC(/mob/living/silicon/ai, botcall, "Access Robot Control", "Wi
 	SIGNAL_HANDLER
 	queueAlarm("--- [alarm_type] alarm in [source_area.name] has been cleared.", alarm_type, 0)
 
-//Replaces /mob/living/silicon/ai/verb/change_network() in ai.dm & camera.dm
-//Adds in /mob/living/silicon/ai/proc/ai_network_change() instead
-//Addition by Mord_Sith to define AI's network change ability
 GAME_VERB_PROC(/mob/living/silicon/ai, ai_network_change, "Jump To Network", "AI Commands")
-	ai_tracking_tool.reset_tracking()
-	var/cameralist[0]
-
 	if(incapacitated)
 		return
 
-	var/mob/living/silicon/ai/U = usr
-
-	for (var/obj/machinery/camera/C in SScameras.cameras)
-		var/turf/camera_turf = get_turf(C) //get camera's turf in case it's built into something so we don't get z=0
-
-		var/list/tempnetwork = C.network
-		if(!camera_turf || !(is_station_level(camera_turf.z) || is_mining_level(camera_turf.z) || (CAMERANET_NETWORK_SS13 in tempnetwork)))
+	ai_tracking_tool.reset_tracking()
+	var/list/network_options = list()
+	var/turf/aiturf = get_turf(src)
+	for (var/obj/machinery/camera/jumpable as anything in SScameras.cameras)
+		var/turf/cameraturf = get_turf(jumpable)
+		// Station and mining are always valid, with an added check for the AI being on the same z-level
+		if(!is_station_level(cameraturf.z) && !is_mining_level(cameraturf.z) && !is_valid_z_level(aiturf, cameraturf))
 			continue
-		if(!C.can_use())
+		if(!length(jumpable.network) || (network in jumpable.network))
 			continue
-		tempnetwork.Remove(CAMERANET_NETWORK_RD, CAMERANET_NETWORK_ORDNANCE, CAMERANET_NETWORK_PRISON)
-		if(length(tempnetwork))
-			for(var/i in C.network)
-				cameralist[i] = i
-	var/old_network = network
-	network = tgui_input_list(U, "Which network would you like to view?", "Camera Network", sort_list(cameralist))
+		if(!jumpable.can_use())
+			continue
+		network_options |= jumpable.network
 
-	if(!U.eyeobj)
-		U.view_core()
+	var/new_network = tgui_input_list(src, "Which network would you like to view?", "Camera Network", sort_list(network_options))
+	if(!new_network)
+		return
+	if(!eyeobj)
+		view_core()
 		return
 
-	if(isnull(network))
-		network = old_network // If nothing is selected
-	else
-		for(var/obj/machinery/camera/C in SScameras.cameras)
-			if(!C.can_use())
-				continue
-			if(network in C.network)
-				U.eyeobj.setLoc(get_turf(C))
-				break
-	to_chat(src, span_notice("Switched to the \"[uppertext(network)]\" camera network."))
-//End of code by Mord_Sith
+	for(var/obj/machinery/camera/jumpable as anything in SScameras.cameras)
+		if(!(new_network in jumpable.network))
+			continue
+		if(!jumpable.can_use())
+			continue
+		eyeobj.setLoc(get_turf(jumpable))
+		network = new_network
+		to_chat(src, span_notice("Switched to the \"[uppertext(network)]\" camera network."))
+		break
 
 //I am the icon meister. Bow fefore me. //>fefore
 GAME_VERB_PROC_DESC(/mob/living/silicon/ai, ai_hologram_change, "Change Hologram", "Change the default hologram available to AI to something else.", "AI Commands")
 
 	if(incapacitated)
 		return
+
+	ai_holocolor = tgui_color_picker(usr, "Choose a color for your hologram", "Hologram Color")
+	if(ai_holocolor)
+		var/ai_holo_hsv = rgb2hsv(ai_holocolor)
+		var/default_hsv = rgb2hsv(COLOR_AI_HOLOGRAM_BLUE)
+
+		default_hsv[1] = ai_holo_hsv[1]
+
+		ai_holocolor = hsv2rgb(default_hsv)
 
 	var/static/list/choices = assoc_to_keys(GLOB.ai_hologram_category_options) + HOLOGRAM_CHOICE_CHARACTER
 	var/choice = tgui_input_list(usr, "What kind of hologram do you want?",	"Customize", choices)
@@ -779,6 +793,7 @@ GAME_VERB_PROC_DESC(/mob/living/silicon/ai, set_automatic_say_channel, "Set Auto
 		balloon_alert(user, "transfer failed!")
 		return
 	disconnect_shell() //If the AI is controlling a borg, force the player back to core!
+	cleanup_multicam_windows()
 	if(!mind)
 		balloon_alert(user, "no intelligence detected!") // average tg coder am i right
 		return
@@ -837,19 +852,20 @@ GAME_VERB_PROC_DESC(/mob/living/silicon/ai, set_automatic_say_channel, "Set Auto
 	var/rendered = "<i><span class='game say'>[start][span_name("[hrefpart][namepart] ([jobpart])</a> ")]<span class='message'>[treated_message]</span></span></i>"
 
 	if (client?.prefs.read_preference(/datum/preference/toggle/enable_runechat) && (client.prefs.read_preference(/datum/preference/toggle/enable_runechat_non_mobs) || ismob(speaker)))
-		create_chat_message(speaker, message_language, raw_message, spans)
+		create_chat_message(speaker, message_language, raw_translation, spans)
 	show_message(rendered, 2)
 
-/mob/living/silicon/ai/fully_replace_character_name(oldname,newname)
-	..()
-	if(oldname != real_name)
-		if(eyeobj)
-			eyeobj.name = "[newname] (AI Eye)"
-			modularInterface.imprint_id(name = real_name)
+/mob/living/silicon/ai/fully_replace_character_name(oldname, newname, log_new_name = FALSE)
+	. = ..()
+	if(!.)
+		return
+	if(eyeobj)
+		eyeobj.name = "[newname] (AI Eye)"
+		modularInterface.imprint_id(name = real_name)
 
-		// Notify Cyborgs
-		for(var/mob/living/silicon/robot/Slave in connected_robots)
-			Slave.show_laws()
+	// Notify Cyborgs
+	for(var/mob/living/silicon/robot/slave as anything in connected_robots)
+		slave.show_laws()
 
 /datum/action/innate/choose_modules
 	name = "Malfunction Modules"
@@ -919,6 +935,11 @@ GAME_VERB_PROC_DESC(/mob/living/silicon/ai, set_automatic_say_channel, "Set Auto
 	. = ..()
 	if(!.)
 		return
+
+	cleanup_multicam_windows()
+
+	see_invisible = initial(see_invisible)
+	update_sight()
 
 	update_appearance()
 
@@ -1042,11 +1063,6 @@ GAME_VERB_DESC(/mob/living/silicon/ai, deploy_to_shell, "Deploy to Shell", "Tran
 /mob/living/silicon/ai/resist()
 	return
 
-/mob/living/silicon/ai/spawned/Initialize(mapload, datum/ai_laws/L, mob/target_ai)
-	if(!target_ai)
-		target_ai = src //cheat! just give... ourselves as the spawned AI, because that's technically correct
-	. = ..()
-
 /mob/living/silicon/ai/proc/camera_visibility(mob/eye/camera/ai/moved_eye)
 	SScameras.update_eye_chunk(moved_eye)
 
@@ -1076,8 +1092,8 @@ GAME_VERB_DESC(/mob/living/silicon/ai, deploy_to_shell, "Deploy to Shell", "Tran
 		REMOVE_TRAIT(src, TRAIT_INCAPACITATED, POWER_LACK_TRAIT)
 
 /mob/living/silicon/ai/proc/show_camera_list()
-	var/list/cameras = SScameras.get_available_camera_by_tag_list(network)
-	var/camera_tag = tgui_input_list(src, "Choose which camera you want to view", "Cameras", cameras)
+	var/list/cameras = SScameras.get_available_camera_by_tag_list(list(network))
+	var/camera_tag = tgui_input_list(src, "Choose which camera you want to view", "Cameras: \"[uppertext(network)]\"", cameras)
 	if(isnull(camera_tag))
 		return
 
@@ -1101,6 +1117,18 @@ GAME_VERB_DESC(/mob/living/silicon/ai, deploy_to_shell, "Deploy to Shell", "Tran
 	if(ai_voicechanger?.changing_voice)
 		return ai_voicechanger.say_name
 	return ..()
+
+/mob/living/silicon/ai/get_unconscious_appearance()
+	var/image/static_overlay = image('icons/effects/effects.dmi', null, "static_base")
+	static_overlay.blend_mode = BLEND_INSET_OVERLAY
+
+	var/image/static_image = image('icons/mob/silicon/ai.dmi', src, "ai-empty")
+	static_image.appearance_flags |= KEEP_TOGETHER
+	static_image.overlays += static_overlay
+	static_image.override = TRUE
+	static_image.name = "unknown AI"
+
+	return static_image
 
 /mob/living/silicon/ai/proc/set_control_disabled(control_disabled)
 	SEND_SIGNAL(src, COMSIG_SILICON_AI_SET_CONTROL_DISABLED, control_disabled)
@@ -1189,14 +1217,14 @@ GAME_VERB_DESC(/mob/living/silicon/ai, deploy_to_shell, "Deploy to Shell", "Tran
 /mob/living/silicon/ai/proc/on_core_exited(datum/source, atom/movable/gone, direction)
 	SIGNAL_HANDLER
 
-	if(istype(gone, /obj/item/mmi))
-		var/obj/item/mmi/mmi_gone = gone
+	if(istype(gone, /obj/item/brain_processor))
+		var/obj/item/brain_processor/processor_gone = gone
 		on_core_destroyed(source, NONE)
 		if(!IS_MALF_AI(src)) //don't pull back shunted malf AIs
 			death(gibbed = TRUE, drop_mmi = FALSE)
 			///the drop_mmi param determines whether the MMI is dropped at their current location
 			///which in this case would be somewhere else, so we drop their MMI at the core instead
-			mind?.transfer_to(mmi_gone.brainmob)
+			mind?.transfer_to(processor_gone.brainmob)
 			qdel(src)
 
 
@@ -1256,6 +1284,13 @@ GAME_VERB_DESC(/mob/living/silicon/ai, deploy_to_shell, "Deploy to Shell", "Tran
 
 	. += emissive_appearance(icon, lights_state, src)
 
+/mob/living/silicon/ai/proc/lawset_updated_sync_borgs(datum/source, obj/machinery/ai_law_rack/rack, announce = TRUE)
+	SIGNAL_HANDLER
+
+	for(var/mob/living/silicon/robot/bot as anything in connected_robots)
+		if(bot.try_sync_laws() && announce)
+			bot.show_laws()
+			bot.law_change_counter++
 
 /mob/living/silicon/ai/point_at(atom/pointed_atom, intentional = FALSE)
 	if(pointed_atom in src)

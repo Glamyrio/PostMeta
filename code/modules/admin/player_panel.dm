@@ -63,8 +63,15 @@
 				function expand(data_id,target_id){
 
 					job = document.getElementById(data_id+"_job").textContent
+					//MASSMETA EDIT CHANGE BEGIN (alias_xss)
+					/* ORIGINAL
 					name = document.getElementById(data_id+"_name").textContent
 					real_name = document.getElementById(data_id+"_rname").textContent
+					*/
+					// innerHTML keeps the server side escaping, textContent would undo it right before body hits innerHTML
+					name = document.getElementById(data_id+"_name").innerHTML
+					real_name = document.getElementById(data_id+"_rname").innerHTML
+					//MASSMETA EDIT CHANGE END
 					old_names = document.getElementById(data_id+"_prevnames").textContent
 					key = document.getElementById(data_id+"_key").textContent
 					ip = document.getElementById(data_id+"_lastip").textContent
@@ -237,7 +244,7 @@
 				if(iscarbon(M)) //Carbon stuff
 					if(ishuman(M) && M.job)
 						M_job = M.job
-					else if(ismonkey(M))
+					else if(HAS_TRAIT(M, TRAIT_LESSER_HUMANOID))
 						M_job = "Monkey"
 					else if(isalien(M)) //aliens
 						if(islarva(M))

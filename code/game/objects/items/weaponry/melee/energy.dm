@@ -186,7 +186,7 @@
 	inhand_icon_state = "e_sword"
 	lefthand_file = 'icons/mob/inhands/weapons/swords_lefthand.dmi'
 	righthand_file = 'icons/mob/inhands/weapons/swords_righthand.dmi'
-	hitsound = SFX_SWING_HIT
+	hitsound = /datum/sound_effect/swing_hit
 	force = 3
 	throwforce = 5
 	throw_speed = 3
@@ -344,6 +344,7 @@
 	name = "energy blade"
 	desc = "A concentrated beam of energy in the shape of a blade. Very stylish... and lethal."
 	icon_state = "blade"
+	inhand_icon_state = "blade"
 	base_icon_state = "blade"
 	lefthand_file = 'icons/mob/inhands/weapons/swords_lefthand.dmi'
 	righthand_file = 'icons/mob/inhands/weapons/swords_righthand.dmi'
@@ -406,7 +407,7 @@
 	alt_simple = list("whack", "smack", "bash")
 	alt_sharpness = NONE
 	alt_force_mod = -12
-	alt_hitsound = SFX_SWING_HIT
+	alt_hitsound = /datum/sound_effect/swing_hit
 	worn_icon_state = "energysurplus"
 	slot_flags = ITEM_SLOT_BELT
 	light_color = LIGHT_COLOR_LIGHT_CYAN
@@ -495,7 +496,7 @@
 
 	if(charge <= max_charge)
 		user.balloon_alert(user, "attempting recharge...")
-		if(!do_after(user, charge_time, target = src, extra_checks = CALLBACK(src, PROC_REF(do_jiggle), user), interaction_key = DOAFTER_SOURCE_CHARGING_ESWORD, iconstate = "beat_the_heat"))
+		if(!do_after(user, charge_time, target = src, extra_checks = CALLBACK(src, PROC_REF(do_jiggle), user), interaction_key = DOAFTER_SOURCE_CHARGING_ESWORD, cog_iconstate = "beat_the_heat"))
 			user.balloon_alert(user, "interrupted!")
 			return SECONDARY_ATTACK_CANCEL_ATTACK_CHAIN
 	charge = max_charge

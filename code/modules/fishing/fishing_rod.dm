@@ -252,7 +252,7 @@
 	if(DOING_INTERACTION_WITH_TARGET(user, currently_hooked))
 		return
 
-	playsound(src, SFX_REEL, 50, vary = FALSE)
+	playsound(src, /datum/sound_effect/reel, 50, vary = FALSE)
 	var/time = (0.8 - round(user.mind?.get_skill_level(/datum/skill/fishing) * 0.04, 0.1)) SECONDS * bait_speed_mult
 	if(!do_after(user, time, currently_hooked, timed_action_flags = IGNORE_USER_LOC_CHANGE|IGNORE_TARGET_LOC_CHANGE, extra_checks = CALLBACK(src, PROC_REF(fishing_line_check))))
 		return
@@ -500,33 +500,39 @@
 		. += line_overlay
 		. += mutable_appearance(icon_file, "hook_overlay")
 
-/obj/item/fishing_rod/attackby(obj/item/attacking_item, mob/user, list/modifiers, list/attack_modifiers)
-	if(slot_check(attacking_item,ROD_SLOT_LINE))
-		use_slot(ROD_SLOT_LINE, user, attacking_item)
+/obj/item/fishing_rod/item_interaction(mob/living/user, obj/item/tool, list/modifiers)
+	if(slot_check(tool, ROD_SLOT_LINE))
+		use_slot(ROD_SLOT_LINE, user, tool)
 		SStgui.update_uis(src)
-		return TRUE
-	else if(slot_check(attacking_item,ROD_SLOT_HOOK))
-		use_slot(ROD_SLOT_HOOK, user, attacking_item)
+		return ITEM_INTERACT_SUCCESS
+
+	if(slot_check(tool, ROD_SLOT_HOOK))
+		use_slot(ROD_SLOT_HOOK, user, tool)
 		SStgui.update_uis(src)
-		return TRUE
-	else if(slot_check(attacking_item,ROD_SLOT_BAIT) || istype(attacking_item, /obj/item/bait_can)) //Can click on the fishing rod with bait can directly
-		use_slot(ROD_SLOT_BAIT, user, attacking_item)
+		return ITEM_INTERACT_SUCCESS
+
+	if(slot_check(tool, ROD_SLOT_BAIT) || istype(tool, /obj/item/bait_can)) //Can click on the fishing rod with bait can directly
+		use_slot(ROD_SLOT_BAIT, user, tool)
 		SStgui.update_uis(src)
-		return TRUE
-	. = ..()
+		return ITEM_INTERACT_SUCCESS
+
+	return NONE
 
 /obj/item/fishing_rod/ui_data(mob/user)
 	. = ..()
 	var/list/data = list()
 
 	data["bait_name"] = format_text(bait?.name)
-	data["bait_icon"] = bait != null ? icon2base64(icon(bait.icon, bait.icon_state, frame = 1)) : null
+	data["bait_icon"] = bait?.icon
+	data["bait_icon_state"] = bait?.icon_state
 
 	data["line_name"] = format_text(line?.name)
-	data["line_icon"] = line != null ? icon2base64(icon(line.icon, line.icon_state, frame = 1)) : null
+	data["line_icon"] = line?.icon
+	data["line_icon_state"] = line?.icon_state
 
 	data["hook_name"] = format_text(hook?.name)
-	data["hook_icon"] = hook != null ? icon2base64(icon(hook.icon, hook.icon_state, frame = 1)) : null
+	data["hook_icon"] = hook?.icon
+	data["hook_icon_state"] = hook?.icon_state
 
 	data["busy"] = fishing_line
 

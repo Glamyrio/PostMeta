@@ -12,7 +12,7 @@
 	integrity_failure = 0
 	armor_type = /datum/armor/door_window
 	visible = FALSE
-	flags_1 = ON_BORDER_1
+	flags_1 = parent_type::flags_1 | ON_BORDER_1
 	opacity = FALSE
 	pass_flags_self = PASSGLASS | PASSWINDOW
 	can_atmos_pass = ATMOS_PASS_PROC
@@ -29,6 +29,9 @@
 	var/rods = 2
 	/// On deconstruction, how much cable to drop.
 	var/cable = 1
+	// MASSMETA EDIT CHANGE START (event)
+	var/sound/open_and_close_sound = 'sound/machines/windowdoor.ogg'
+	// MASSMETA EDIT CHANGE END (event)
 
 /datum/armor/door_window
 	melee = 20
@@ -170,7 +173,7 @@
 	if(!SSticker)
 		return
 	var/mob/M = AM
-	if(HAS_TRAIT(M, TRAIT_HANDS_BLOCKED) || ((isdrone(M) || iscyborg(M)) && M.stat != CONSCIOUS))
+	if(HAS_TRAIT(M, TRAIT_HANDS_BLOCKED) || ((isdrone(M) || iscyborg(M)) && IS_UNCONSCIOUS_OR_CRIT(M)))
 		return
 	bumpopen(M)
 
@@ -235,7 +238,7 @@
 		leaving.Bump(src)
 		return COMPONENT_ATOM_BLOCK_EXIT
 
-/obj/machinery/door/window/open(forced = DEFAULT_DOOR_CHECKS)
+/obj/machinery/door/window/open(forced = DEFAULT_DOOR_CHECKS, mob/living/opener)
 	if(!density)
 		return TRUE
 
@@ -249,7 +252,9 @@
 		operating = TRUE
 
 	run_animation(DOOR_OPENING_ANIMATION)
-	playsound(src, 'sound/machines/windowdoor.ogg', 100, TRUE)
+	// MASSMETA EDIT CHANGE START (event)
+	playsound(src, open_and_close_sound, 100, TRUE)
+	// MASSMETA EDIT CHANGE END (event)
 	var/passable_delay = animation_segment_delay(DOOR_OPENING_PASSABLE)
 	sleep(passable_delay)
 	set_density(FALSE)
@@ -293,7 +298,9 @@
 
 	operating = TRUE
 	run_animation(DOOR_CLOSING_ANIMATION)
-	playsound(src, 'sound/machines/windowdoor.ogg', 100, TRUE)
+	// MASSMETA EDIT CHANGE START (event)
+	playsound(src, open_and_close_sound, 100, TRUE)
+	// MASSMETA EDIT CHANGE END (event)
 	var/unpassable_delay = animation_segment_delay(DOOR_CLOSING_UNPASSABLE)
 	sleep(unpassable_delay)
 	set_density(TRUE)
@@ -336,7 +343,7 @@
 	if(disassembled)
 		return
 
-	playsound(src, SFX_SHATTER, 70, TRUE)
+	playsound(src, /datum/sound_effect/shatter, 70, TRUE)
 
 	for(var/i in 1 to shards)
 		drop_debris(new /obj/item/shard(src))
@@ -353,11 +360,15 @@
 	add_atom_colour(NARSIE_WINDOW_COLOUR, FIXED_COLOUR_PRIORITY)
 
 /obj/machinery/door/window/rust_heretic_act()
+	if(HAS_TRAIT(src, TRAIT_RUSTY))
+		return FALSE
+
 	add_atom_colour(COLOR_RUSTED_GLASS, FIXED_COLOUR_PRIORITY)
 	AddElement(/datum/element/rust)
 	set_armor(/datum/armor/none)
 	take_damage(get_integrity() * 0.5)
 	modify_max_integrity(initial(max_integrity) * 0.2)
+	return TRUE
 
 /obj/machinery/door/window/should_atmos_process(datum/gas_mixture/air, exposed_temperature)
 	return (exposed_temperature > T0C + (reinf ? 1600 : 800))
@@ -370,7 +381,7 @@
 		obj_flags |= EMAGGED
 		operating = TRUE
 		flick("[base_state]spark", src)
-		playsound(src, SFX_SPARKS, 75, TRUE, SHORT_RANGE_SOUND_EXTRARANGE)
+		playsound(src, /datum/sound_effect/sparks, 75, TRUE, SHORT_RANGE_SOUND_EXTRARANGE)
 		addtimer(CALLBACK(src, PROC_REF(finish_emag_act)), 0.6 SECONDS)
 		return TRUE
 	return FALSE
@@ -552,7 +563,7 @@ MAPPING_DIRECTIONAL_HELPERS(/obj/machinery/door/window/brigdoor/security/holodec
 */
 /obj/machinery/door/window/instant
 
-/obj/machinery/door/window/instant/open(forced = DEFAULT_DOOR_CHECKS)
+/obj/machinery/door/window/instant/open(forced = DEFAULT_DOOR_CHECKS, mob/living/opener)
 	if(!density || operating || !try_to_force_door_open(forced))
 		return FALSE
 

@@ -51,6 +51,10 @@
 #define BB_WANTS_TO_COMMIT_THEFT "BB_WANTS_TO_COMMIT_THEFT"
 ///last stolen item
 #define BB_LAST_STOLEN_ITEM "BB_LAST_STOLEN_ITEM"
+/// Associative list of target typepaths to selection weights for theft.
+#define BB_STEAL_TARGET_PRIORITIES "BB_steal_target_priorities"
+/// Selection weight for theft targets which do not match a configured priority type.
+#define BB_STEAL_FALLBACK_PRIORITY "BB_steal_fallback_priority"
 
 ///the owner we will try to play with
 #define BB_OWNER_TARGET "BB_owner_target"
@@ -129,15 +133,16 @@
 #define BB_BASIC_MOB_ESCAPE_TARGET "BB_basic_mob_escape_target"
 ///Blackboard key for a whitelist typecache of "things we can target while trying to move"
 #define BB_OBSTACLE_TARGETING_WHITELIST "BB_targeting_whitelist"
-/// Key for the minimum status at which we want to target mobs (does not need to be specified if CONSCIOUS)
+/// Key for the minimum status at which we want to target mobs (does not need to be specified if STABLE)
 #define BB_TARGET_MINIMUM_STAT "BB_target_minimum_stat"
+/// If set, unconscious mobs will be treated as hard crit for the purposes of targeting and attacking. (So you can have a mob fooled by someone sleeping)
+#define BB_TREAT_UNCONSCIOUS_AS_HARDCRIT "BB_treat_unconscious_as_hardcrit"
 /// Flag for whether to target only wounded mobs
 #define BB_TARGET_WOUNDED_ONLY "BB_target_wounded_only"
 /// What typepath the holding object targeting strategy should look for
 #define BB_TARGET_HELD_ITEM "BB_target_held_item"
 /// How likely is this mob to move when idle per tick?
 #define BB_BASIC_MOB_IDLE_WALK_CHANCE "BB_basic_idle_walk_chance"
-#define BB_BASIC_MOB_TARGET_REFRESH_COOLDOWN "BB_basic_mob_target_refresh_cooldown"
 
 /// whether we can have fuck
 #define BB_FUCKS "can we fuck?"
@@ -146,6 +151,17 @@
 #define BB_RANGED_SKIRMISH_MIN_DISTANCE "BB_ranged_skirmish_min_distance"
 /// Maximum range to keep target within
 #define BB_RANGED_SKIRMISH_MAX_DISTANCE "BB_ranged_skirmish_max_distance"
+
+/// When shooting enemies, what method do I use to determine if I can shoot them right now?
+#define BB_RANGED_CAN_SHOOT_METHOD "BB_ranged_can_shoot_method"
+/// Always try to shoot
+#define CAN_SHOOT_METHOD_ALWAYSSHOOT 1
+/// Use can_see to determine if enemy is currently shootable
+#define CAN_SHOOT_METHOD_CANSEE 2
+/// Use los_check to determine if enemy is currently shootable
+#define CAN_SHOOT_METHOD_LOSCHECK 3
+/// Moveflags to use when determining when to shoot via can_shoot_method = CAN_SHOOT_METHOD_LOSCHECK
+#define BB_RANGED_PROJECTILE_MOVE_FLAGS "BB_ranged_projectile_move_flags"
 
 /// Blackboard key storing how long your targeting strategy has held a particular target
 #define BB_BASIC_MOB_HAS_TARGET_TIME "BB_basic_mob_has_target_time"

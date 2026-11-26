@@ -103,11 +103,11 @@ effective or pretty fucking useless.
 	return . | ITEM_INTERACT_BLOCKING
 
 /obj/item/healthanalyzer/rad_laser/proc/radiation_aftereffect(mob/living/M, passed_intensity)
-	if(QDELETED(M) || !ishuman(M) || HAS_TRAIT(M, TRAIT_RADIMMUNE))
+	if(QDELETED(M) || !ishuman(M) || HAS_TRAIT(M, TRAIT_NO_RADIATION_EFFECTS))
 		return
 
 	if(passed_intensity >= 5)
-		M.apply_effect(round(passed_intensity/0.075), EFFECT_UNCONSCIOUS) //to save you some math, this is a round(intensity * (4/3)) second long knockout
+		M.apply_effect(round(passed_intensity/0.075), EFFECT_UNCONSCIOUS) //to save you some math, this is a round(intensity * 1.33) second long knockout
 
 /obj/item/healthanalyzer/rad_laser/proc/get_cooldown()
 	return round(max(10, (stealth*30 + intensity*5 - wavelength/4)))
@@ -270,8 +270,7 @@ effective or pretty fucking useless.
 		return
 
 	var/turf/our_turf = get_turf(owner)
-	var/lumcount = our_turf?.get_lumcount() || 0
-	if(lumcount > 0.3)
+	if(our_turf?.check_lumcount_above(0.3))
 		// Decay charge while invisible+ in the light
 		charge = max(0, charge - (max_charge * 0.05) * seconds_per_tick)
 		build_all_button_icons(UPDATE_BUTTON_STATUS)

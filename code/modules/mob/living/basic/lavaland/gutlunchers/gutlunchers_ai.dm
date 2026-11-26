@@ -33,13 +33,15 @@
 	command_desc = "Command your pet to mine down walls."
 	speech_commands = list("mine", "smash")
 
-/datum/pet_command/mine_walls/try_activate_command(mob/living/commander, radial_command)
+/datum/pet_command/mine_walls/try_activate_command(mob/living/commander, radial_command, datum/weakref/command_point, has_command_point = FALSE, explicit_command = TRUE, atom/initial_target)
 	var/mob/living/parent = weak_parent.resolve()
 	if(isnull(parent))
 		return
 	//no walls for us to mine
 	var/target_in_vicinity = locate(/turf/closed/mineral) in oview(9, parent)
 	if(isnull(target_in_vicinity))
+		if(explicit_command)
+			emit_command_feedback(parent, PET_COMMAND_FEEDBACK_NO_WALLS)
 		return
 	return ..()
 
@@ -54,8 +56,18 @@
 
 /datum/pet_command/breed/gutlunch/set_command_target(mob/living/parent, atom/target)
 	if(GLOB.gutlunch_count >= MAXIMUM_GUTLUNCH_POP)
-		parent.balloon_alert_to_viewers("can't reproduce anymore!")
 		return FALSE
+	return ..()
+
+/datum/pet_command/breed/gutlunch/refuse_target(mob/living/parent, atom/target)
+	if(GLOB.gutlunch_count >= MAXIMUM_GUTLUNCH_POP)
+		emit_command_feedback(parent, PET_COMMAND_FEEDBACK_CANNOT_REPRODUCE, target = target)
+		return
+	return ..()
+
+/datum/pet_command/breed/gutlunch/get_feedback_message(mob/living/parent, feedback_type, mob/living/commander = null, atom/target = null, explicit_command = FALSE)
+	if(feedback_type == PET_COMMAND_FEEDBACK_CANNOT_REPRODUCE)
+		return "[parent] shakes [parent.p_their()] head!"
 	return ..()
 
 /// Interacts with the food trough to eat ore, then clears the hungry flag.
@@ -68,14 +80,15 @@
 	if(succeeded)
 		controller.clear_blackboard_key(BB_CHECK_HUNGRY)
 
-///Find nearby ashwalkers. we love lizards.
+///Find nearby ashwalkers (which we share the FACTION_ASHWALKERS faction with), we love lizards.
 /datum/bt_node/ai_behavior/befriend_ashwalkers
 	time_between_perform = 5 SECONDS
 
 /datum/bt_node/ai_behavior/befriend_ashwalkers/perform(seconds_per_tick, datum/ai_controller/controller)
 	var/mob/living/living_pawn = controller.pawn
 	for(var/mob/living/potential_friend in oview(9, living_pawn))
-		if(!isashwalker(potential_friend) || living_pawn.has_ally(REF(potential_friend)))
+		/// The client check is necessary so we don't befriend any npc mining mob that isn't hostile to ashwalkers (until attacked)
+		if(!living_pawn.client || !living_pawn.faction_check_atom(potential_friend) || living_pawn.has_ally(REF(potential_friend)))
 			continue
 		living_pawn.befriend(potential_friend)
 		to_chat(potential_friend, span_nicegreen("[living_pawn] looks at you with endearing eyes!"))

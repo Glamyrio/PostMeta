@@ -148,7 +148,7 @@
 /obj/item/clothing/neck/tie/worn_overlays(mutable_appearance/standing, isinhands, icon_file, bodyshape = NONE)
 	. = ..()
 	var/mob/living/carbon/human/wearer = loc
-	if(!ishuman(wearer) || !wearer.w_uniform)
+	if(!ishuman(wearer))
 		return
 	var/obj/item/clothing/under/undershirt = wearer.w_uniform
 	if(!istype(undershirt) || !LAZYLEN(undershirt.attached_accessories))
@@ -253,6 +253,22 @@
 
 	var/mob/living/carbon/carbon_patient = target
 	var/body_part = carbon_patient.parse_zone_with_bodypart(user.zone_selected)
+
+	if(body_part == BODY_ZONE_CHEST)
+		if(DOING_INTERACTION_WITH_TARGET(user, carbon_patient))
+			return
+		user.visible_message(span_notice("[user] begins to place [src] against [carbon_patient]'s [body_part]."), span_notice("You begin to place [src] against [carbon_patient]'s [body_part]..."), ignored_mobs = carbon_patient)
+		if(carbon_patient != user)
+			to_chat(carbon_patient, span_notice("[user] begins to place [src] against your [body_part]."))
+		if(!do_after(user, 2 SECONDS, carbon_patient))
+			return
+		user.visible_message(span_notice("[user] places [src] against [carbon_patient]'s [body_part] and listens attentively."), ignored_mobs = list(user, carbon_patient))
+		if(carbon_patient != user)
+			to_chat(carbon_patient, span_notice("You feel [src] pressed against your [body_part]."))
+		if(HAS_TRAIT(user, TRAIT_DEAF))
+			to_chat(user, span_notice("You place [src] against [carbon_patient]'s [body_part]. Fat load of good it does you though, since you can't hear."))
+			return
+
 	var/oxy_loss = carbon_patient.get_oxy_loss()
 
 	var/heart_strength
@@ -270,19 +286,14 @@
 	//determine what specific action we're taking
 	switch (body_part)
 		if(BODY_ZONE_CHEST)//Listening to the chest
-			user.visible_message(span_notice("[user] places [src] against [carbon_patient]'s [body_part] and listens attentively."), ignored_mobs = user)
-			if(HAS_TRAIT(user, TRAIT_DEAF))
-				to_chat(user, span_notice("You place [src] against [carbon_patient]'s [body_part]. Fat load of good it does you though, since you can't hear."))
-				return
-			else
-				render_list += span_info("You place [src] against [carbon_patient]'s [body_part]:\n")
+			render_list += span_info("You place [src] against [carbon_patient]'s [body_part]:\n")
 
 			//assess breathing
 			var/lung_noises = TRUE
 			if(isnull(lungs) \
 				|| carbon_patient.stat == DEAD \
 				|| (HAS_TRAIT(carbon_patient, TRAIT_FAKEDEATH)) \
-				|| (HAS_TRAIT(carbon_patient, TRAIT_NOBREATH))\
+				|| (HAS_TRAIT_NOT_FROM(carbon_patient, TRAIT_NOBREATH, BLOOD_WORM_HOST_TRAIT))\
 				|| carbon_patient.failed_last_breath \
 				|| carbon_patient.losebreath)//If pt is dead or otherwise not breathing
 				render_list += "<span class='danger ml-1'>[target.p_Theyre()] not breathing!</span>\n"
@@ -328,7 +339,7 @@
 				render_list += "<span class='danger ml-1'>You can't feel anything where [target.p_their()] appendix would be.</span>\n"
 				appendix_okay = FALSE
 			else
-				if(appendix.damage > 10 && carbon_patient.stat == CONSCIOUS)
+				if(appendix.damage > 10 && !IS_UNCONSCIOUS_OR_CRIT(carbon_patient))
 					render_list += "<span class='danger ml-1'>[target] screams when you lift your hand from [target.p_their()] appendix!</span>\n"//scream if their appendix is damaged and they're awake
 					target.emote("scream")
 					appendix_okay = FALSE
@@ -503,8 +514,8 @@
 	fire = 50
 	acid = 40
 
-/obj/item/clothing/neck/petcollar/mob_can_equip(mob/M, slot, disable_warning = FALSE, bypass_equip_delay_self = FALSE, ignore_equipped = FALSE, indirect_action = FALSE)
-	if(!ismonkey(M) && !human_wearable)
+/obj/item/clothing/neck/petcollar/mob_can_equip(mob/mob, slot, disable_warning = FALSE, bypass_equip_delay_self = FALSE, ignore_equipped = FALSE, indirect_action = FALSE)
+	if(!HAS_TRAIT(mob, TRAIT_LESSER_HUMANOID) && !human_wearable)
 		return FALSE
 	return ..()
 

@@ -129,6 +129,7 @@
 	desc = "A small bottle. Contains the liquid essence of the gods."
 	icon = 'icons/obj/drinks/bottles.dmi'
 	icon_state = "holyflask"
+	worn_icon_state = "holyflask"
 	inhand_icon_state = "holyflask"
 	list_reagents = list(/datum/reagent/medicine/adminordrazine = 30)
 
@@ -548,7 +549,7 @@
 	return ..()
 
 /obj/item/reagent_containers/cup/bottle/syrup_bottle/nameformat(input, user)
-	playsound(src, SFX_WRITING_PEN, 50, TRUE, SHORT_RANGE_SOUND_EXTRARANGE, SOUND_FALLOFF_EXPONENT + 3, ignore_walls = FALSE)
+	playsound(src, /datum/sound_effect/writing_pen, 50, TRUE, SHORT_RANGE_SOUND_EXTRARANGE, SOUND_FALLOFF_EXPONENT + 3, ignore_walls = FALSE)
 	return "[input? "[input] " : null]bottle"
 
 

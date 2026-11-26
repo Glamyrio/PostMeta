@@ -24,7 +24,7 @@
 	attack_sound = 'sound/items/weapons/bladeslice.ogg'
 	melee_attack_cooldown = 0.6 SECONDS
 	speak_emote = list("growls")
-	damage_coeff = list(BRUTE = 1, BURN = 0.5, TOX = 0, STAMINA = 0, OXY = 0)
+	physiology = list(BURN = 0.5, TOX = 0, OXY = 0, STAMINA = 0)
 	death_sound = 'sound/effects/magic/cosmic_expansion.ogg'
 
 	slowed_by_drag = FALSE
@@ -34,7 +34,7 @@
 	can_buckle_to = FALSE
 	mob_size = MOB_SIZE_HUGE
 	layer = LARGE_MOB_LAYER
-	flags_1 = PREVENT_CONTENTS_EXPLOSION_1
+	flags_1 = parent_type::flags_1 | PREVENT_CONTENTS_EXPLOSION_1
 	lighting_cutoff_red = 12
 	lighting_cutoff_green = 15
 	lighting_cutoff_blue = 34
@@ -364,7 +364,7 @@
 				if(victim == our_master?.resolve())
 					continue
 				var/mob/living/living_victim = victim
-				if(living_victim.stat > CONSCIOUS)
+				if(living_victim.stat != STABLE)
 					playsound(living_victim, 'sound/effects/supermatter.ogg', 80, TRUE)
 					living_victim.visible_message(
 						span_danger("You see [living_victim] engulfed in the scorching wrath of the cosmos. \
@@ -406,6 +406,25 @@
 
 /datum/pet_command/attack/star_gazer
 	speech_commands = list("attack", "sic", "kill", "slash them")
-	command_feedback = "stares!"
-	pointed_reaction = "stares intensely!"
-	refuse_reaction = "..."
+
+/datum/pet_command/attack/star_gazer/get_feedback_message(mob/living/parent, feedback_type, mob/living/commander = null, atom/target = null, explicit_command = FALSE)
+	switch(feedback_type)
+		if(PET_COMMAND_FEEDBACK_ACTIVATED)
+			return "[parent] stares"
+		if(PET_COMMAND_FEEDBACK_REFUSED_TARGET)
+			return target ? "[parent] stares at [target]" : "[parent] stares"
+		if(PET_COMMAND_FEEDBACK_ACCEPTED_TARGET)
+			return "[parent] stares at [target]"
+	return ..()
+
+//special interaction for giving Farstar Amrita, the cocktail that makes you hallucinate a fake gazer, to a real gazer.
+/mob/living/basic/heretic_summon/star_gazer/item_interaction(mob/living/user, obj/item/tool, list/modifiers)
+	if(!istype(tool, /obj/item/reagent_containers/cup/glass/drinkingglass) || tool.reagents.get_reagent_amount(/datum/reagent/consumable/ethanol/farstar_amrita) < 5)
+		return ..()
+
+	user.client?.give_award(/datum/award/achievement/misc/gazer_sippy, user)
+	src.befriend(user) //the gazer will no longer attack you, but you still gotta worry about the heretic that's leading the gazer around
+	playsound(src,'sound/items/drink.ogg', 50)
+	src.emote("flip") //it's silly that it can do this with no cooldown, allowing you to spin the gazer really fast, but this is a silly interaction.
+	tool.reagents.remove_reagent(/datum/reagent/consumable/ethanol/farstar_amrita, 5)
+	return ITEM_INTERACT_SUCCESS
