@@ -41,6 +41,7 @@
 #include "features\copytech\includes.dm"
 #include "features\cargo_extended\includes.dm"
 #include "features\not_enough_decor\includes.dm"
+#include "features\not_enough_jobs\includes.dm"
 #include "features\mod_vend\includes.dm"
 #include "features\roundstart_shell\includes.dm"
 #include "features\security_extended\includes.dm"
@@ -52,6 +53,7 @@
 #include "features\jukeboxes_to_bartender\includes.dm"
 #include "features\bot_topic\includes.dm"
 #include "features\metacoins\includes.dm"
+#include "features\supporter\includes.dm"
 #include "features\spaceman_races\includes.dm"
 #include "features\ntts-nd-tg-tts\includes.dm"
 #include "features\meta_redesign\includes.dm"
@@ -64,6 +66,7 @@
 #include "features\explosives_ban\includes.dm"
 #include "features\unmanned_vechicle\includes.dm"
 #include "features\title_screenz\includes.dm"
+#include "features\blooper\includes.dm"
 #include "features\_code_helpers\includes.dm"
 #include "features\hemag\includes.dm"
 
