@@ -20067,6 +20067,8 @@
 	dir = 8
 	},
 /obj/structure/bed/medical/emergency,
+/obj/item/clothing/shoes/clown_shoes/banana_shoes,
+/obj/item/clothing/mask/gas/clown_hat,
 /turf/open/floor/iron/white,
 /area/station/security/medical)
 "gXe" = (
